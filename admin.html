@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin — Gestion du Stock Camion</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f5f7fa; color: #2c3e50; margin: 20px; }
+    h2 { color: #1976d2; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+    .top-buttons { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button { border: none; padding: 8px 12px; border-radius: 6px; color: white; cursor: pointer; font-size: 14px; }
+    .blue { background: #1976d2; } .blue:hover { background: #0d47a1; }
+    .grey { background: #95a5a6; } .grey:hover { background: #7f8c8d; }
+    .red { background: #e53935; } .red:hover { background: #b71c1c; }
+    .green { background: #43a047; } .green:hover { background: #2e7d32; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    input, select { border: 1px solid #ccd6dd; border-radius: 6px; padding: 8px; background: #fff; }
+    table { border-collapse: collapse; width: 100%; background: #fff; border-radius: 10px; overflow: hidden;
+            box-shadow: 0 3px 10px rgba(0,0,0,.05); margin-top: 16px; }
+    th,td { padding: 10px; border-bottom: 1px solid #e0e0e0; text-align: left; }
+    th { background: #e3f2fd; cursor: pointer; }
+    .low { background: #ffebee; color: #c62828; font-weight: bold; }
+    .ok { background: #e8f5e9; color: #2e7d32; font-weight: bold; }
+    #chartBox { background: white; padding: 16px; border-radius: 10px; box-shadow: 0 3px 10px rgba(0,0,0,.05); margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <h2>
+    📊 Tableau de bord — Admin
+    <div class="top-buttons">
+      <button class="blue" onclick="window.location='users.html'">👥 Gérer les utilisateurs</button>
+      <button class="grey" onclick="window.location='settings.html'">⚙️ Paramètres</button>
+      <button class="green" onclick="sendNow()">📧 Envoyer rapport maintenant</button>
+      <button class="red" onclick="viderStock()">🧹 Vider le stock</button>
+      <button class="grey" onclick="logout()">Déconnexion</button>
+    </div>
+  </h2>
+
+  <!-- 🧩 Filtre utilisateur -->
+  <div class="bar">
+    <label for="userFilter">👤 Filtrer par utilisateur :</label>
+    <select id="userFilter" onchange="loadGlobalStocks()">
+      <option value="">Tous les utilisateurs</option>
+    </select>
+  </div>
+
+  <!-- Tableau -->
+  <table>
+    <thead><tr><th>Utilisateur</th><th>Marque</th><th>Nom</th><th>Quantité</th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+  <div id="chartBox"><canvas id="stockChart" height="120"></canvas></div>
+
+  <script>
+    const API = "/api";
+    const user = sessionStorage.getItem("user");
+    const pass = sessionStorage.getItem("pass");
+    const headersAuth = { "Authorization": "Basic " + btoa(`${user}:${pass}`) };
+
+    if (!user || !pass) window.location = "login.html";
+
+    function logout() {
+      sessionStorage.clear();
+      window.location = "login.html";
+    }
+
+    async function loadUsersList() {
+      try {
+        const res = await fetch(API + "/admin/utilisateurs_stocks", { headers: headersAuth });
+        const data = await res.json();
+        const select = document.getElementById("userFilter");
+        data.users.forEach(u => {
+          const opt = document.createElement("option");
+          opt.value = u;
+          opt.textContent = u;
+          select.appendChild(opt);
+        });
+      } catch (e) {
+        console.error("Erreur chargement utilisateurs :", e);
+      }
+    }
+
+    async function loadGlobalStocks() {
+      const filter = document.getElementById("userFilter").value;
+      const url = filter ? `${API}/admin/produits_global?user=${filter}` : `${API}/admin/produits_global`;
+      try {
+        const res = await fetch(url, { headers: headersAuth });
+        const data = await res.json();
+        render(data);
+        drawChart(data);
+      } catch (e) {
+        console.error("Erreur chargement produits :", e);
+      }
+    }
+
+    function render(data) {
+      const tb = document.getElementById("tbody");
+      tb.innerHTML = "";
+      if (!data.length) {
+        tb.innerHTML = "<tr><td colspan='4' style='text-align:center;color:#888;'>Aucun produit</td></tr>";
+        return;
+      }
+      data.forEach(p => {
+        const cls = p.quantite < 3 ? "low" : "ok";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${p.user}</td><td>${p.marque}</td><td>${p.nom}</td><td class="${cls}">${p.quantite}</td>`;
+        tb.appendChild(tr);
+      });
+    }
+
+    let chart;
+    function drawChart(data) {
+      const ctx = document.getElementById("stockChart").getContext("2d");
+      const labels = data.map(p => `${p.user} - ${p.nom}`);
+      const values = data.map(p => p.quantite);
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [{ label: "Quantité totale", data: values, borderWidth: 1, backgroundColor: "#1976d2" }]
+        },
+        options: { responsive: true, scales: { y: { beginAtZero: true } } }
+      });
+    }
+
+    // 🧹 Fonction pour vider tous les stocks
+    async function viderStock() {
+      if (!confirm("⚠️ Cette action va supprimer tous les produits de toutes les bases. Continuer ?")) return;
+      const res = await fetch(API + "/admin/sync", { method: "POST", headers: headersAuth });
+      if (res.ok) alert("✅ Stocks synchronisés (si besoin, vider manuellement dans chaque base utilisateur).");
+      else alert("❌ Erreur de synchronisation.");
+    }
+
+    // 📧 Envoi immédiat du rapport
+    async function sendNow() {
+      try {
+        const res = await fetch(API + "/admin/send_daily_alerts", { headers: headersAuth });
+        const data = await res.json();
+        alert(data.message || "Rapport envoyé !");
+      } catch (e) {
+        alert("❌ Erreur d’envoi du rapport.");
+      }
+    }
+
+    loadUsersList();
+    loadGlobalStocks();
+  </script>
+</body>
+</html>

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Stock Camion — Interface Utilisateur</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      background: #f7f9fb;
+      color: #2c3e50;
+    }
+    h2 {
+      margin-top: 0;
+      color: #1e88e5;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .low-stock {
+      background: #ffebee;
+      color: #c62828;
+      font-weight: bold;
+    }
+    .ok-stock {
+      background: #e8f5e9;
+      color: #2e7d32;
+      font-weight: bold;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin-top: 16px;
+      background: #fff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .05);
+    }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #ecf0f1;
+      text-align: left;
+    }
+    th {
+      background: #eef3f7;
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    input[type="file"],
+    input[type="number"],
+    input[type="text"],
+    select {
+      border: 1px solid #ccd6dd;
+      border-radius: 6px;
+      padding: 8px;
+      background: #fff;
+    }
+    button {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      color: #fff;
+      background: #3498db;
+      transition: background 0.2s;
+    }
+    button:hover { background: #2980b9; }
+    .danger { background: #e74c3c; }
+    .danger:hover { background: #c0392b; }
+    .logout { background: #95a5a6; }
+    .logout:hover { background: #7f8c8d; }
+    .ghost { background: #95a5a6; }
+    .ghost:hover { background: #7f8c8d; }
+    .qty-input {
+      width: 72px;
+      padding: 6px;
+      border: 1px solid #ccd6dd;
+      border-radius: 6px;
+      background: #fff;
+    }
+    @media (max-width:640px) {
+      .bar { flex-direction: column; align-items: stretch; }
+      table { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <h2>
+    📦 Gestion Stock Camion — Utilisateur
+    <span>
+      <span id="welcome"></span>
+      <button class="logout" onclick="logout()">Déconnexion</button>
+    </span>
+  </h2>
+
+  <!-- Import / Export -->
+  <div class="bar">
+    <form id="importForm" style="display:flex; gap:8px; align-items:center;">
+      <input type="file" id="csvFile" accept=".csv">
+      <button type="submit">Importer CSV</button>
+    </form>
+    <button onclick="exportCSV()">Exporter CSV</button>
+  </div>
+
+  <!-- Ajout manuel -->
+  <div class="bar">
+    <input id="newMarque" type="text" placeholder="Marque">
+    <input id="newNom" type="text" placeholder="Nom du produit">
+    <input id="newQte" type="number" placeholder="Quantité">
+    <button onclick="addProduit()">Ajouter</button>
+  </div>
+
+  <!-- Recherche -->
+  <div class="bar">
+    <input id="search" type="text" placeholder="Rechercher un produit ou une marque">
+    <button onclick="search()">Recherche</button>
+    <button class="ghost" onclick="listAll()">Tout afficher</button>
+  </div>
+
+  <!-- Tableau -->
+  <table>
+    <thead>
+      <tr>
+        <th>Marque</th>
+        <th>Nom</th>
+        <th>Quantité</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="tb"></tbody>
+  </table>
+
+  <script>
+    const API = "/api";
+    const user = sessionStorage.getItem("user");
+    const pass = sessionStorage.getItem("pass");
+
+    if (!user || !pass) window.location = "login.html";
+    document.getElementById("welcome").textContent = `👋 Bonjour, ${user}`;
+
+    const headersAuth = { "Authorization": "Basic " + btoa(`${user}:${pass}`) };
+
+    function logout() {
+      sessionStorage.clear();
+      window.location = "login.html";
+    }
+
+    // === Import CSV ===
+    document.getElementById("importForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = document.getElementById("csvFile").files[0];
+      if (!f) return alert("Sélectionne un fichier CSV !");
+      const fd = new FormData();
+      fd.append("file", f);
+      try {
+        const res = await fetch(API + "/import?user=" + encodeURIComponent(user), { 
+          method: "POST", 
+          body: fd, 
+          headers: headersAuth 
+        });
+        const data = await res.json();
+        alert(data.message || "Import terminé");
+        e.target.reset();
+        listAll();
+      } catch (err) {
+        alert("Erreur lors de l'import CSV");
+        console.error(err);
+      }
+    });
+
+    // === Liste tous les produits ===
+    async function listAll() {
+      try {
+        const res = await fetch(API + "/produits?user=" + encodeURIComponent(user), { headers: headersAuth });
+        render(await res.json());
+      } catch (e) {
+        alert("Erreur de connexion à l’API");
+      }
+    }
+
+    // === Recherche ===
+    async function search() {
+      const q = document.getElementById("search").value.trim();
+      try {
+        const url = q 
+          ? (API + "/produits/recherche/" + encodeURIComponent(q) + "?user=" + encodeURIComponent(user)) 
+          : (API + "/produits?user=" + encodeURIComponent(user));
+        const res = await fetch(url, { headers: headersAuth });
+        render(await res.json());
+      } catch (err) {
+        console.error("Erreur recherche:", err);
+      }
+    }
+
+    // === Affichage du tableau ===
+    function render(data) {
+      const tb = document.getElementById("tb");
+      tb.innerHTML = "";
+      if (!data.length) {
+        tb.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#888;">Aucun produit trouvé</td></tr>`;
+        return;
+      }
+      data.forEach(p => {
+        const cls = p.quantite < 3 ? "low-stock" : "ok-stock";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${p.marque}</td>
+          <td>${p.nom}</td>
+          <td class="${cls}">
+            <input class="qty-input" type="number" value="${p.quantite}" min="0"
+                   onchange="updQte('${p.marque}', '${p.nom.replace(/'/g, "\\'")}', this.value, this)">
+          </td>
+          <td><button class="danger" onclick="delProduit('${p.marque}')">Supprimer</button></td>`;
+        tb.appendChild(tr);
+      });
+    }
+
+    // === Mise à jour quantité ===
+    async function updQte(marque, nom, val, inputEl) {
+      const q = parseInt(val);
+      if (Number.isNaN(q) || q < 0) return alert("Quantité invalide");
+      await fetch(API + "/produits?user=" + encodeURIComponent(user), {
+        method: "POST",
+        headers: { ...headersAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({ marque, nom, quantite: q })
+      });
+      const cell = inputEl.parentElement;
+      cell.classList.remove("low-stock", "ok-stock");
+      cell.classList.add(q < 3 ? "low-stock" : "ok-stock");
+    }
+
+    // === Suppression produit ===
+    async function delProduit(marque) {
+      if (!confirm("Supprimer ce produit ?")) return;
+      await fetch(API + "/produits/" + encodeURIComponent(marque) + "?user=" + encodeURIComponent(user), { 
+        method: "DELETE", 
+        headers: headersAuth 
+      });
+      listAll();
+    }
+
+    // === Ajout produit ===
+    async function addProduit() {
+      const marque = document.getElementById("newMarque").value.trim();
+      const nom = document.getElementById("newNom").value.trim();
+      const q = parseInt(document.getElementById("newQte").value);
+      if (!marque || !nom || Number.isNaN(q)) return alert("Remplir tous les champs !");
+      const res = await fetch(API + "/produits?user=" + encodeURIComponent(user), {
+        method: "POST",
+        headers: { ...headersAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({ marque, nom, quantite: q })
+      });
+      if (res.ok) {
+        document.getElementById("newMarque").value = "";
+        document.getElementById("newNom").value = "";
+        document.getElementById("newQte").value = "";
+        listAll();
+      } else {
+        alert("Erreur lors de l’ajout du produit");
+      }
+    }
+
+    // === Export CSV ===
+    async function exportCSV() {
+      const res = await fetch(API + "/export?user=" + encodeURIComponent(user), { headers: headersAuth });
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const date = new Date().toISOString().split("T")[0];
+      a.href = url;
+      a.download = `stock_${user}_${date}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // === Chargement initial ===
+    listAll();
+  </script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Connexion - Gestion du Stock Camion</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      background: linear-gradient(135deg, #1e88e5, #42a5f5);
+      font-family: Arial, sans-serif;
+    }
+    .login-box {
+      background: white;
+      padding: 30px 40px;
+      border-radius: 10px;
+      box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+      width: 300px;
+      text-align: center;
+      animation: fadeIn 0.4s ease-in-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    h2 { color: #1565c0; margin-bottom: 20px; }
+    input {
+      width: 100%; padding: 10px; margin: 10px 0;
+      border-radius: 6px; border: 1px solid #ccc; font-size: 15px;
+    }
+    button {
+      width: 100%; padding: 10px; background: #1976d2;
+      color: white; border: none; border-radius: 6px;
+      font-size: 16px; cursor: pointer; margin-top: 10px;
+    }
+    button:hover { background: #0d47a1; }
+    .error { color: #c62828; font-size: 14px; margin-top: 8px; display: none; }
+    .footer { margin-top: 20px; font-size: 13px; color: #546e7a; }
+  </style>
+</head>
+<body>
+  <div class="login-box">
+    <h2>🔐 Connexion</h2>
+    <input type="text" id="username" placeholder="Nom d'utilisateur" required>
+    <input type="password" id="password" placeholder="Mot de passe" required>
+    <button onclick="login()">Se connecter</button>
+    <div id="error" class="error">Identifiants invalides</div>
+    <div class="footer">© Gestion Stock Camion</div>
+  </div>
+
+  <script>
+    const API = "/api"; // Base API FastAPI
+
+    async function login() {
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value.trim();
+      const errorEl = document.getElementById("error");
+      errorEl.style.display = "none";
+
+      if (!username || !password) {
+        errorEl.textContent = "Veuillez entrer vos identifiants.";
+        errorEl.style.display = "block";
+        return;
+      }
+
+      try {
+        const res = await fetch(API + "/users/role/" + encodeURIComponent(username), {
+          headers: { "Authorization": "Basic " + btoa(`${username}:${password}`) }
+        });
+
+        if (res.status === 200) {
+          const data = await res.json();
+          const role = data.role;
+
+          // 🧠 Stocker les informations utilisateur
+          sessionStorage.setItem("user", username);
+          sessionStorage.setItem("pass", password);
+          sessionStorage.setItem("role", role);
+
+          // 🚀 Redirection selon le rôle
+          if (role === "admin") {
+            window.location = "admin.html";
+          } else {
+            // Pour les utilisateurs simples → rediriger vers leur stock perso
+            window.location = "index.html?user=" + encodeURIComponent(username);
+          }
+        } else if (res.status === 404) {
+          errorEl.textContent = "Utilisateur introuvable.";
+          errorEl.style.display = "block";
+        } else if (res.status === 401) {
+          errorEl.textContent = "Mot de passe incorrect.";
+          errorEl.style.display = "block";
+        } else {
+          errorEl.textContent = "Erreur de connexion (" + res.status + ").";
+          errorEl.style.display = "block";
+        }
+      } catch (err) {
+        console.error(err);
+        errorEl.textContent = "Erreur de communication avec le serveur.";
+        errorEl.style.display = "block";
+      }
+    }
+
+    // Permet d'appuyer sur Entrée pour valider
+    document.addEventListener("keypress", e => {
+      if (e.key === "Enter") login();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>⚙️ Paramètres — Gestion du Stock Camion</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f7fa;
+      color: #2c3e50;
+      margin: 20px;
+    }
+    h2 {
+      color: #1976d2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .container {
+      background: #fff;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 3px 10px rgba(0,0,0,.1);
+      max-width: 500px;
+      margin: auto;
+    }
+    label {
+      font-weight: bold;
+      display: block;
+      margin-top: 15px;
+    }
+    input {
+      width: 100%;
+      padding: 10px;
+      margin-top: 5px;
+      border: 1px solid #ccd6dd;
+      border-radius: 6px;
+    }
+    button {
+      margin-top: 20px;
+      padding: 10px 15px;
+      background: #1976d2;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #0d47a1;
+    }
+  </style>
+</head>
+<body>
+  <h2>
+    ⚙️ Paramètres
+    <button onclick="window.location='admin.html'">↩️ Retour</button>
+  </h2>
+
+  <div class="container">
+    <h3>🕒 Heure d’envoi automatique des e-mails</h3>
+    <p>Définis ici l’heure à laquelle le système enverra le récapitulatif des stocks bas.</p>
+
+    <label for="heure">Heure d’envoi (format 24h) :</label>
+    <input id="heure" type="time" value="18:00">
+
+    <button onclick="saveSettings()">💾 Enregistrer</button>
+  </div>
+
+  <script>
+    const API = "/api";
+    const user = sessionStorage.getItem("user");
+    const pass = sessionStorage.getItem("pass");
+    const headersAuth = { "Authorization": "Basic " + btoa(`${user}:${pass}`) };
+
+    async function loadSettings() {
+      try {
+        const res = await fetch(API + "/admin/settings", { headers: headersAuth });
+        if (res.ok) {
+          const data = await res.json();
+          document.getElementById("heure").value = data.heure_envoi || "18:00";
+        }
+      } catch (err) {
+        console.error("Erreur chargement paramètres :", err);
+      }
+    }
+
+    async function saveSettings() {
+      const heure = document.getElementById("heure").value;
+      const res = await fetch(API + "/admin/settings", {
+        method: "POST",
+        headers: { ...headersAuth, "Content-Type": "application/json" },
+        body: JSON.stringify({ heure_envoi: heure })
+      });
+      if (res.ok) alert("✅ Heure enregistrée avec succès !");
+      else alert("❌ Erreur lors de l’enregistrement.");
+    }
+
+    loadSettings();
+  </script>
+</body>
+</html>

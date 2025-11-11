@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Gestion des utilisateurs — Stock Camion</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f7f9fb;
+      color: #2c3e50;
+      margin: 20px;
+    }
+    h2 {
+      color: #1976d2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    button {
+      border: none;
+      padding: 8px 12px;
+      border-radius: 6px;
+      color: white;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    .blue { background: #1976d2; }
+    .blue:hover { background: #0d47a1; }
+    .grey { background: #95a5a6; }
+    .grey:hover { background: #7f8c8d; }
+    .red { background: #e53935; }
+    .red:hover { background: #b71c1c; }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      background: #fff;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 3px 10px rgba(0,0,0,.05);
+      margin-top: 16px;
+    }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #e0e0e0;
+      text-align: left;
+    }
+    th { background: #e3f2fd; }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    input, select {
+      border: 1px solid #ccd6dd;
+      border-radius: 6px;
+      padding: 8px;
+      background: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>
+    👥 Gestion des utilisateurs
+    <div>
+      <button class="blue" onclick="window.location='admin.html'">↩️ Retour à l’administration</button>
+      <button class="grey" onclick="logout()">Déconnexion</button>
+    </div>
+  </h2>
+
+  <div class="bar">
+    <input id="newUser" placeholder="Nom d'utilisateur">
+    <input id="newPass" type="password" placeholder="Mot de passe">
+    <select id="newRole">
+      <option value="user">Utilisateur</option>
+      <option value="admin">Administrateur</option>
+    </select>
+    <button class="blue" onclick="addUser()">➕ Ajouter</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Nom</th>
+        <th>Rôle</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody id="tb"></tbody>
+  </table>
+
+  <script>
+    const API = "/api";
+    const user = sessionStorage.getItem("user");
+    const pass = sessionStorage.getItem("pass");
+
+    if (!user || !pass) window.location = "login.html";
+
+    const headersAuth = {
+      "Authorization": "Basic " + btoa(`${user}:${pass}`),
+      "Content-Type": "application/json"
+    };
+
+    function logout() {
+      sessionStorage.clear();
+      window.location = "login.html";
+    }
+
+    // 🔄 Charger tous les utilisateurs
+    async function loadUsers() {
+      const res = await fetch(API + "/users", { headers: headersAuth });
+      if (res.status !== 200) {
+        alert("Accès refusé. Seul l'administrateur peut voir cette page.");
+        window.location = "login.html";
+        return;
+      }
+
+      const data = await res.json();
+      const tb = document.getElementById("tb");
+      tb.innerHTML = "";
+
+      if (!data.length) {
+        tb.innerHTML = "<tr><td colspan='3' style='text-align:center;color:#777;'>Aucun utilisateur</td></tr>";
+        return;
+      }
+
+      data.forEach(u => {
+        tb.innerHTML += `
+          <tr>
+            <td>${u.username}</td>
+            <td>${u.role}</td>
+            <td>
+              ${u.username !== 'admin'
+                ? `<button class='red' onclick="delUser('${u.username}')">🗑️ Supprimer</button>`
+                : ''}
+            </td>
+          </tr>`;
+      });
+    }
+
+    // ➕ Créer un utilisateur + base de stock automatique
+    async function addUser() {
+      const username = document.getElementById("newUser").value.trim();
+      const password = document.getElementById("newPass").value.trim();
+      const role = document.getElementById("newRole").value;
+
+      if (!username || !password) return alert("⚠️ Veuillez remplir tous les champs !");
+      if (username.includes(" ")) return alert("⚠️ Le nom d'utilisateur ne doit pas contenir d'espace.");
+
+      const res = await fetch(API + "/users", {
+        method: "POST",
+        headers: headersAuth,
+        body: JSON.stringify({ username, password, role })
+      });
+
+      if (res.ok) {
+        const result = await res.json();
+        alert("✅ Utilisateur créé et base de stock initialisée !");
+        document.getElementById("newUser").value = "";
+        document.getElementById("newPass").value = "";
+        loadUsers();
+      } else {
+        alert("❌ Erreur lors de la création de l'utilisateur.");
+      }
+    }
+
+    // ❌ Supprimer un utilisateur + sa base de stock
+    async function delUser(name) {
+      if (!confirm("Supprimer cet utilisateur et sa base de données ?")) return;
+      const res = await fetch(API + "/users/" + encodeURIComponent(name), {
+        method: "DELETE",
+        headers: headersAuth
+      });
+      if (res.ok) {
+        alert("✅ Utilisateur et base supprimés !");
+        loadUsers();
+      } else {
+        alert("❌ Erreur lors de la suppression !");
+      }
+    }
+
+    loadUsers();
+  </script>
+</body>
+</html>
